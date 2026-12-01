@@ -9,7 +9,7 @@ else:
 
 DB_PATH = os.path.join(DATA_DIR, "university.db")
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
-ICON_PATH = os.path.join(RESOURCE_DIR, "images", "app_ico.png")
+ICON_PATH = os.path.join(RESOURCE_DIR, "images", "app_ico2.png")
 
 APP_TITLE = "Work Tracker"
 WINDOW_SIZE = (1440, 800)
