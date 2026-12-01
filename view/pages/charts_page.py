@@ -158,12 +158,16 @@ class VisualizationPage:
         measure = tkfont.Font(font=font(9)).measure
         x = 8
         for color, text in ((spec["flag_color"], spec["flag_text"]), (p["accent"], "остальные"),
-                            (None, f"▼ {WORST_COUNT} худших по баллам"),
+                            ("worst", f"{WORST_COUNT} худших по баллам"),
                             ("line", "пунктир — среднее")):
             if color == "line":
                 c.create_line(x, 16, x + 16, 16, fill=p["text2"], dash=(4, 3), width=2)
                 x += 24
-            elif color:
+            elif color == "worst":
+                c.create_rectangle(x, 9, x + 16, 23, fill=p["worst_bg"],
+                                   outline=p["worst_fg"], width=2)
+                x += 24
+            else:
                 c.create_rectangle(x, 10, x + 12, 22, fill=color, outline="")
                 x += 20
             c.create_text(x, 16, anchor="w", text=text, fill=p["text2"], font=font(9))
@@ -196,6 +200,12 @@ class VisualizationPage:
 
         # подложка строки под курсором — самый нижний слой
         self.hover_item = c.create_rectangle(0, 0, 0, 0, fill=p["surface_alt"], outline="")
+        # плашки под строками 5 худших: поверх подложки курсора, но под сеткой и столбцами
+        for i, (row, _value) in enumerate(pairs):
+            if row["id"] in self.worst:
+                top = self.TOP + i * self.ROW_H
+                c.create_rectangle(8, top + 1, w - 8, top + self.ROW_H - 1,
+                                   fill=p["worst_bg"], outline=p["worst_fg"])
         for i in range(y_max // step + 1):
             x = x0 + i * step * scale
             c.create_line(x, self.TOP - 4, x, base, fill=p["border"])
@@ -208,13 +218,15 @@ class VisualizationPage:
             worst = row["id"] in self.worst
             name = short_name(row["fio"])
             c.create_text(x0 - 12, cy, anchor="e", text=f"▼ {name}" if worst else name,
-                          fill=p["text"], font=font(9, worst))
+                          fill=p["worst_fg"] if worst else p["text"], font=font(9, worst))
             end = x0 + value * scale
-            c.create_rectangle(x0, cy - 7, max(x0 + 2, end), cy + 7, outline="",
+            c.create_rectangle(x0, cy - 7, max(x0 + 2, end), cy + 7,
+                               outline=p["worst_fg"] if worst else "",
+                               width=2 if worst else 1,
                                fill=spec["flag_color"] if spec["is_flagged"](value)
                                else p["accent"])
             c.create_text(max(x0 + 2, end) + 8, cy, anchor="w", text=fmt_number(value),
-                          fill=p["text"], font=font(9, True))
+                          fill=p["worst_fg"] if worst else p["text"], font=font(9, True))
 
         average = sum(v for _, v in pairs) / n
         ax = x0 + average * scale
