@@ -6,6 +6,7 @@ from config import APP_TITLE, ICON_PATH, WINDOW_SIZE, MIN_WINDOW_SIZE
 from database.repository import database_has_data
 from styles import set_styles, PALETTES
 from utils.settings import load_settings, load_thresholds, save_setting
+from utils.titlebar_theme import set_title_bar_theme
 from view.loader import FileLoader
 from view.sidebar import build_sidebar
 
@@ -17,7 +18,6 @@ class AppWorkTracker:
         self.root = root
         self.root.title(APP_TITLE)
 
-        # Размер не больше экрана (ноутбуки 1366x768), окно можно менять и разворачивать
         width = min(WINDOW_SIZE[0], root.winfo_screenwidth() - 40)
         height = min(WINDOW_SIZE[1], root.winfo_screenheight() - 80)
         self.root.geometry(f"{width}x{height}")
@@ -27,12 +27,13 @@ class AppWorkTracker:
             self.icon = tk.PhotoImage(file=ICON_PATH)
             root.iconphoto(True, self.icon)
         except tk.TclError:
-            self.icon = None  # без иконки приложение работает
+            self.icon = None  
 
         settings = load_settings()
         theme = settings.get("theme", "light")
         self.theme = theme if theme in PALETTES else "light"
         self.palette = set_styles(self.root, self.theme)
+        set_title_bar_theme(self.root, self.theme == "dark")
         self.root.configure(background=self.palette["bg"])
 
         self.low_score, self.high_absences = load_thresholds()
@@ -46,7 +47,7 @@ class AppWorkTracker:
         self.main_frame.pack(fill="both", expand=True)
 
         self.pages = {}
-        self.state = {}  # поиск, фильтры и сортировка страниц сохраняются между переходами
+        self.state = {}  
         self.current_window = None
         self.current_page = ("main_menu", {})
         self.loader = FileLoader(self)
@@ -55,7 +56,6 @@ class AppWorkTracker:
         root.bind("<Control-f>", lambda _e: self._call_page("focus_search"))
         root.bind("<Escape>", lambda _e: self._call_page("go_back"))
 
-    # ------------------------------------------------------------------
 
     @property
     def theme_button_text(self):
@@ -65,6 +65,7 @@ class AppWorkTracker:
     def toggle_theme(self):
         self.theme = "light" if self.theme == "dark" else "dark"
         self.palette = set_styles(self.root, self.theme)
+        set_title_bar_theme(self.root, self.theme == "dark")
         self.root.configure(background=self.palette["bg"])
         save_setting("theme", self.theme)
         # страница строится заново — не нужно перекрашивать каждый виджет вручную

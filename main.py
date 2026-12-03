@@ -9,6 +9,7 @@ from view.pages.start_page import StartPage
 from view.pages.student_page import StudentPage
 from view.pages.students_page import StudentsPage
 
+
 PAGES = {
     "main_menu": StartPage,
     "overview_page": OverviewPage,
