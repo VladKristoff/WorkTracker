@@ -196,15 +196,16 @@ def period_grade(total: float) -> int:
 def get_control_report() -> list:
     """
     Студенты, у которых по итогам периода есть проблема: не писали контрольную
-    (последнее занятие периода пусто или равно NO_CONTROL_SCORE) и/или оценка за период — 2.
+    (ячейка последнего занятия периода пуста или равна NO_CONTROL_SCORE) и/или в столбце
+    «оценка N» файла стоит 2.
 
     Периоды задаются столбцами «оценка N» из файла: период — это занятия между двумя такими
     столбцами, контрольная — последнее занятие перед столбцом оценки. Занятия после
     последнего столбца оценки (например, уроки 28–32 после практических) в периоды не входят.
     Число периодов и занятий в периоде может быть любым.
 
-    Оценка считается здесь по сумме баллов, а не берётся из столбца «оценка N» файла:
-    формулы Excel после сортировки списка могут ссылаться на чужие строки.
+    Оценка берётся из столбца «оценка N» как есть; если он пуст, grade=None.
+    Текст в ячейке контрольной («5-», «н») не означает, что студент её не писал.
     Период считается проведённым, только если контрольную писал хоть кто-то —
     иначе все получили бы «двойку» за ещё не прошедшие занятия.
 
@@ -215,9 +216,9 @@ def get_control_report() -> list:
         activities = conn.execute(
             "SELECT id, tip, data FROM Activities ORDER BY id").fetchall()
         students = conn.execute("SELECT id, fio FROM Students ORDER BY id").fetchall()
-        scores = {(r["student_id"], r["activity_id"]): r["poluchenny_ball"]
+        grades = {(r["student_id"], r["activity_id"]): (r["poluchenny_ball"], r["raw_value"])
                   for r in conn.execute(
-                      "SELECT student_id, activity_id, poluchenny_ball FROM Grades")}
+                      "SELECT student_id, activity_id, poluchenny_ball, raw_value FROM Grades")}
 
     # Делим занятия на периоды по столбцам «оценка N»
     periods, block = [], []
@@ -226,20 +227,22 @@ def get_control_report() -> list:
             block.append(a)
         elif a["tip"] == "Оценка":
             if block:
-                periods.append(block)
+                periods.append((block, a))
             block = []
 
+    empty = (None, None)
     result = []
-    for period, block in enumerate(periods, 1):
+    for period, (block, grade_column) in enumerate(periods, 1):
         control = block[-1]
-        if not any(scores.get((s["id"], control["id"])) is not None for s in students):
+        if not any(grades.get((s["id"], control["id"]), empty)[0] is not None for s in students):
             continue  # контрольную ещё не проводили / не вносили
         for s in students:
-            ctrl = scores.get((s["id"], control["id"]))
-            total = sum(scores.get((s["id"], a["id"])) or 0 for a in block)
-            grade = period_grade(total)
+            ctrl, ctrl_raw = grades.get((s["id"], control["id"]), empty)
+            grade = grades.get((s["id"], grade_column["id"]), empty)[0]
+            total = sum(grades.get((s["id"], a["id"]), empty)[0] or 0 for a in block)
             reasons = []
-            if ctrl is None or ctrl == NO_CONTROL_SCORE:
+            # raw_value заполнен, если в ячейке нечисловой текст, то есть она не пустая
+            if (ctrl is None and ctrl_raw is None) or ctrl == NO_CONTROL_SCORE:
                 reasons.append("не писал контрольную")
             if grade == 2:
                 reasons.append("оценка 2")
@@ -256,8 +259,9 @@ def get_student_grades(student_id: int) -> list:
     Строки идут в порядке столбцов файла. Два вида:
       {"kind": "work",   "date", "name", "tema", "tip", "ball", "raw"}
       {"kind": "period", "period", "date", "total", "grade", "held"}
-    Строка «period» вставляется после занятий своего периода (периоды и оценка считаются
-    так же, как в get_control_report). ball=None и raw=None — оценки нет.
+    Строка «period» вставляется после занятий своего периода (периоды определяются так же,
+    как в get_control_report, а оценка считается по сумме баллов). ball=None и raw=None —
+    оценки нет.
     """
     with db_session() as conn:
         activities = conn.execute(

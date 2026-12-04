@@ -62,9 +62,9 @@ class ControlPage:
             chips.set_text(key, f"{title}  {sum(map(match, self.rows))}")
 
         ttk.Label(content, style="Muted.TLabel", wraplength=800, justify="left",
-                  text="Красная строка — оценка 2 за период · жёлтая — не писал, но оценка выше 2."
+                  text="Красная строка — оценка 2 за период · жёлтая — только не писал контрольную."
                        "\nПериод учитывается, только если контрольную уже писал кто-то из группы. "
-                       "Оценка считается по сумме баллов за период."
+                       "Оценка берётся из столбца «оценка N» файла."
                   ).pack(side="bottom", anchor="w", pady=(8, 0))
 
         self.table = DataTable(
@@ -116,7 +116,7 @@ class ControlPage:
         self.shown = rows
         self.table.set_rows([
             (index, (r["fio"], r["period"], iso_to_display(r["date"]) or "—",
-                     fmt_number(r["control"]), fmt_number(r["total"]), r["grade"],
+                     fmt_number(r["control"]), fmt_number(r["total"]), fmt_number(r["grade"]),
                      ", ".join(r["reasons"])),
              "danger" if r["grade"] == 2 else "warn")
             for index, r in enumerate(rows)])
