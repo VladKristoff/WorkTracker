@@ -18,7 +18,8 @@ from view.widgets import DataTable, Segmented, page_header, stat_row
 # Режимы вкладки «Оценки»
 GRADE_FILTERS = ("Выставленные оценки", "Все занятия", "Только итоги периодов")
 BACK_TITLES = {"overview_page": "К обзору", "students_page": "К списку студентов",
-               "control_page": "К контрольным", "visualization_page": "К диаграммам"}
+               "control_page": "К контрольным", "marked_page": "К красным ячейкам",
+               "visualization_page": "К диаграммам"}
 
 
 class StudentPage:
