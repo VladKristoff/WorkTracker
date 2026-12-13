@@ -8,6 +8,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
 from config import DB_PATH
+from utils.colors import load_theme_colors, is_red_cell
 from utils.dates import to_iso
 
 
@@ -23,7 +24,7 @@ class UniversityParser:
     поэтому неверный файл не уничтожает ранее загруженные данные.
 
         parser = UniversityParser(excel_file="file.xlsx")
-        stats = parser.parse()   # {"students", "activities", "grades", "warnings"}
+        stats = parser.parse()   # {"students", "activities", "grades", "red_cells", "warnings"}
     """
 
     IGNORED_FIO_VALUES = {
@@ -54,10 +55,12 @@ class UniversityParser:
         self.conn = None
         self.cursor = None
         self.wb = None
+        self.theme_colors = []       # цвета темы книги (для заливок «из палитры»)
 
         self.lessons_info = {}       # {номер_урока: {"дата": iso, "тема": str}}
         self.col_to_activity_id = {}  # {индекс_столбца: activity_id}
         self.warnings = []
+        self.red_count = 0           # сколько ячеек с оценками закрашено красным
 
         self.main_year = None
         self.date_min = None
@@ -83,7 +86,8 @@ class UniversityParser:
 
             stats["warnings"] = self.warnings
             self._log(f"Студентов: {stats['students']}, работ: {stats['activities']}, "
-                      f"оценок: {stats['grades']}, предупреждений: {len(self.warnings)}")
+                      f"оценок: {stats['grades']}, красных ячеек: {stats['red_cells']}, "
+                      f"предупреждений: {len(self.warnings)}")
             return stats
         except Exception:
             self._close_connections()
@@ -111,6 +115,7 @@ class UniversityParser:
             raise ParseError("Файл занят другой программой. Закройте его в Excel и повторите.")
         except Exception as e:
             raise ParseError(f"Не удалось открыть файл как .xlsx: {e}")
+        self.theme_colors = load_theme_colors(self.wb)
 
     def _check_sheets(self):
         missing = [s for s in (self.SHEET_DATES, self.SHEET_GRADES) if s not in self.wb.sheetnames]
@@ -145,6 +150,7 @@ class UniversityParser:
                 activity_id INTEGER,
                 poluchenny_ball REAL,
                 raw_value TEXT,
+                is_red INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (student_id, activity_id),
                 FOREIGN KEY (student_id) REFERENCES Students(id),
                 FOREIGN KEY (activity_id) REFERENCES Activities(id)
@@ -329,12 +335,14 @@ class UniversityParser:
         unrecognized = Counter()
         observed_max = {}
 
-        for row in sheet.iter_rows(min_row=3, values_only=True):
+        # Идём по ячейкам (а не по значениям), чтобы видеть цвет заливки
+        for cells in sheet.iter_rows(min_row=3):
+            row = tuple(c.value for c in cells)
             student_id = self._insert_student(row, fio_col, itog_col, propusk_col)
             if student_id is None:
                 continue
             students += 1
-            grades_total += self._insert_grades(student_id, row, unrecognized, observed_max)
+            grades_total += self._insert_grades(student_id, row, cells, unrecognized, observed_max)
 
         if students == 0:
             raise ParseError("В листе «Баллы, оценки» не найдено ни одного студента.")
@@ -348,7 +356,7 @@ class UniversityParser:
             self._warn(f"Нечисловое значение «{text}» в оценках ({count} шт.) — "
                        f"сохранено как есть, пропуском не считается")
         return {"students": students, "activities": len(self.col_to_activity_id),
-                "grades": grades_total}
+                "grades": grades_total, "red_cells": self.red_count}
 
     def _find_service_columns(self, header1):
         fio_col = itog_col = propusk_col = None
@@ -381,7 +389,8 @@ class UniversityParser:
             (fio, itog, propuski))
         return self.cursor.lastrowid
 
-    def _insert_grades(self, student_id: int, row, unrecognized: Counter, observed_max: dict) -> int:
+    def _insert_grades(self, student_id: int, row, cells, unrecognized: Counter,
+                       observed_max: dict) -> int:
         batch = []
         for col_idx, activity_id in self.col_to_activity_id.items():
             if col_idx >= len(row):
@@ -394,10 +403,12 @@ class UniversityParser:
                 unrecognized[raw] += 1
             if ball is not None and ball > observed_max.get(col_idx, float("-inf")):
                 observed_max[col_idx] = ball
-            batch.append((student_id, activity_id, ball, raw))
+            red = 1 if is_red_cell(cells[col_idx], self.theme_colors) else 0
+            self.red_count += red
+            batch.append((student_id, activity_id, ball, raw, red))
         self.cursor.executemany(
-            "INSERT INTO Grades (student_id, activity_id, poluchenny_ball, raw_value) "
-            "VALUES (?, ?, ?, ?)", batch)
+            "INSERT INTO Grades (student_id, activity_id, poluchenny_ball, raw_value, is_red) "
+            "VALUES (?, ?, ?, ?, ?)", batch)
         return len(batch)
 
     # ------------------------------------------------------------------

@@ -293,3 +293,29 @@ def get_student_grades(student_id: int) -> list:
         rows.append({"kind": "work", "date": a["data"], "name": a["nazvanie"],
                      "tema": a["tema"], "tip": a["tip"], "ball": ball, "raw": raw})
     return rows
+
+
+# Типы работ, в которых красная заливка учитывается (итоговые «Оценка» и «Зачет» не входят)
+MARKED_TYPES = ("Урок", "ПР", "ЛР", "ДЗ")
+
+
+def get_marked_cells() -> list:
+    """
+    Ячейки с оценками, закрашенные в Excel красным: студент + занятие (дата, тема, значение).
+    Порядок — как в файле: по студентам, затем по столбцам.
+    """
+    placeholders = ",".join("?" * len(MARKED_TYPES))
+    with db_session() as conn:
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(Grades)")]
+        if "is_red" not in columns:
+            raise RuntimeError("База создана прежней версией программы и не содержит данных о цвете.\n"
+                               "Откройте xlsx-файл заново (Ctrl+O).")
+        return conn.execute(f"""
+            SELECT s.id AS student_id, s.fio, a.id AS activity_id, a.nazvanie, a.tip,
+                   a.data, a.tema, g.poluchenny_ball, g.raw_value
+            FROM Grades g
+            JOIN Students s ON s.id = g.student_id
+            JOIN Activities a ON a.id = g.activity_id
+            WHERE g.is_red = 1 AND a.tip IN ({placeholders})
+            ORDER BY s.id, a.id
+        """, MARKED_TYPES).fetchall()

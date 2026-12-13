@@ -7,6 +7,7 @@ SECTIONS = (
     ("overview_page", "Обзор"),
     ("students_page", "Студенты"),
     ("control_page", "Контрольные"),
+    ("marked_page", "Красные"),
     ("visualization_page", "Диаграммы"),
 )
 TOOLS = (("excel_builder_page", "Новый журнал Excel"),)
